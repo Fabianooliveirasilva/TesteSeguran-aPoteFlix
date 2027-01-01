@@ -1,4 +1,4 @@
-import { randomBytes, scrypt, scryptSync, timingSafeEqual } from 'node:crypto';
+import { createHash, randomBytes, scrypt, scryptSync, timingSafeEqual } from 'node:crypto';
 import { promisify } from 'node:util';
 
 const KEY_LENGTH = 32;
@@ -27,6 +27,11 @@ async function deriveKey(password, salt) {
     if (next) next();
     else running -= 1;
   }
+}
+
+// O token já é aleatório, então um hash rápido basta para que o banco não sirva como sessão.
+export function hashToken(token) {
+  return createHash('sha256').update(token).digest('hex');
 }
 
 export function hashPassword(password) {

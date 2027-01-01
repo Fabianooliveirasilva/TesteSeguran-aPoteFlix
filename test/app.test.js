@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { SESSION_LINES } from '../src/modules/lab.js';
 import { startServer } from '../src/app.js';
 import { HOST } from '../src/config.js';
+import { hashToken } from '../src/passwords.js';
 import { TEST_PAYMENT } from '../src/plans.js';
 import {
   DEMO_FREE_EMAIL,
@@ -595,7 +596,7 @@ test('cupom concede um mês uma única vez e o reset volta ao início', async ()
       `).run(`corrida${index}@pote.local`, `Corrida ${index}`, sample.password_hash, new Date().toISOString());
       const token = randomBytes(16).toString('hex');
       db.prepare('INSERT INTO sessions (token, user_id, created_at) VALUES (?, ?, ?)').run(
-        token,
+        hashToken(token),
         Number(inserted.lastInsertRowid),
         new Date().toISOString(),
       );

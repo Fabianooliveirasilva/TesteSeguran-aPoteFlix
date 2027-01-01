@@ -2,6 +2,8 @@ import { Router } from 'express';
 import { formatPrice, isPaidPlan, isTestPayment, planById, publicPlans } from '../plans.js';
 import { publicUser, requireAuth } from './auth.js';
 
+const MAX_LISTED_ORDERS = 50;
+
 function parseId(value) {
   if (!/^\d+$/.test(String(value))) return null;
   const id = Number(value);
@@ -28,7 +30,19 @@ function listOrders(db, userId) {
     FROM orders
     WHERE user_id = ?
     ORDER BY id DESC
-  `).all(userId).map(publicOrder);
+    LIMIT ?
+  `).all(userId, MAX_LISTED_ORDERS).map(publicOrder);
+}
+
+// Limita ao último dia do mês de destino: 31/01 mais um mês é 28/02 ou 29/02.
+export function addMonths(date, months) {
+  const result = new Date(date.getTime());
+  const day = result.getUTCDate();
+  result.setUTCDate(1);
+  result.setUTCMonth(result.getUTCMonth() + months);
+  const lastDay = new Date(Date.UTC(result.getUTCFullYear(), result.getUTCMonth() + 1, 0)).getUTCDate();
+  result.setUTCDate(Math.min(day, lastDay));
+  return result;
 }
 
 export function grantPlan(db, userId, planId, months) {
@@ -36,8 +50,7 @@ export function grantPlan(db, userId, planId, months) {
   const now = new Date();
   const currentEnd = user.premium_until ? new Date(user.premium_until) : null;
   const renewing = user.plan === planId && currentEnd && currentEnd > now;
-  const until = new Date((renewing ? currentEnd : now).getTime());
-  until.setUTCMonth(until.getUTCMonth() + months);
+  const until = addMonths(renewing ? currentEnd : now, months);
 
   db.prepare(`UPDATE users SET plan = ?, premium_until = ? WHERE id = ?`).run(
     planId,
@@ -105,18 +118,23 @@ export function createSubscriptionRouter() {
     }
 
     const db = req.app.locals.db;
-    const created = db.prepare(`
+    const pending = db.prepare(`
+      SELECT id FROM orders
+      WHERE user_id = ? AND plan = ? AND amount_cents = ? AND status = 'pendente'
+      ORDER BY id DESC
+    `).get(req.user.id, plan.id, plan.priceCents);
+    const orderId = pending?.id ?? Number(db.prepare(`
       INSERT INTO orders (user_id, plan, amount_cents, status, created_at, approved_at)
       VALUES (?, ?, ?, 'pendente', ?, NULL)
-    `).run(req.user.id, plan.id, plan.priceCents, new Date().toISOString());
+    `).run(req.user.id, plan.id, plan.priceCents, new Date().toISOString()).lastInsertRowid);
 
     const order = db.prepare(`
       SELECT id, plan, amount_cents, status, created_at, approved_at
       FROM orders
       WHERE id = ?
-    `).get(Number(created.lastInsertRowid));
+    `).get(orderId);
     const user = db.prepare('SELECT * FROM users WHERE id = ?').get(req.user.id);
-    res.status(201).json({ order: publicOrder(order), user: publicUser(user) });
+    res.status(pending ? 200 : 201).json({ order: publicOrder(order), user: publicUser(user) });
   });
 
   router.post('/orders/:id/pay', (req, res) => {

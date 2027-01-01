@@ -559,7 +559,7 @@ document.addEventListener('click', (event) => {
         });
         state.checkout = data.order;
         state.user = data.user;
-        state.orders = [data.order, ...state.orders];
+        state.orders = [data.order, ...state.orders.filter((order) => order.id !== data.order.id)];
         state.view = 'checkout';
         state.notice = null;
       } catch (error) {

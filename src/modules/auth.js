@@ -3,10 +3,12 @@ import { Router } from 'express';
 import { textField } from '../input.js';
 import { createLoginLimiter } from '../login-limiter.js';
 import { isPaidPlan, planById } from '../plans.js';
-import { hashPassword, verifyPassword } from '../passwords.js';
+import { hashPassword, hashToken, verifyPassword } from '../passwords.js';
+import { logEvent, logRefusal } from '../security-log.js';
 
 const COOKIE = 'flix_session';
 const SESSION_MAX_AGE_SEC = 7 * 24 * 60 * 60;
+const MAX_SESSIONS_PER_USER = 20;
 const DUMMY_HASH = hashPassword('pote-nao-usado');
 
 function oldestValidSession() {
@@ -76,7 +78,7 @@ export function requireAuth(req, res, next) {
     FROM sessions
     JOIN users ON users.id = sessions.user_id
     WHERE sessions.token = ? AND sessions.created_at > ?
-  `).get(token, oldestValidSession());
+  `).get(hashToken(token), oldestValidSession());
 
   if (!user) {
     res.status(401).json({ error: 'Faça login para continuar.' });
@@ -109,6 +111,7 @@ export function createAuthRouter() {
       const ip = req.socket.remoteAddress;
       const wait = limiter.take(ip, email);
       if (wait > 0) {
+        logRefusal(req, 'login_bloqueado');
         res.setHeader('Retry-After', String(wait));
         res.status(429).json({ error: `Muitas tentativas. Tente de novo em ${Math.ceil(wait / 60)} min.` });
         return;
@@ -121,6 +124,7 @@ export function createAuthRouter() {
       // A conta pode ter mudado durante a espera, por exemplo em um reset.
       const user = findUser.get(email);
       if (!valid || !user || user.password_hash !== stored) {
+        logEvent(req, 'login_falhou', user?.id);
         res.status(401).json({ error: 'E-mail ou senha incorretos.' });
         return;
       }
@@ -129,10 +133,17 @@ export function createAuthRouter() {
       const token = randomBytes(32).toString('hex');
       db.prepare('DELETE FROM sessions WHERE created_at <= ?').run(oldestValidSession());
       db.prepare('INSERT INTO sessions (token, user_id, created_at) VALUES (?, ?, ?)').run(
-        token,
+        hashToken(token),
         user.id,
         new Date().toISOString(),
       );
+      db.prepare(`
+        DELETE FROM sessions
+        WHERE user_id = ? AND rowid NOT IN (
+          SELECT rowid FROM sessions WHERE user_id = ? ORDER BY created_at DESC, rowid DESC LIMIT ?
+        )
+      `).run(user.id, user.id, MAX_SESSIONS_PER_USER);
+      logEvent(req, 'login', user.id);
       res.setHeader('Set-Cookie', sessionCookie(token));
       res.json({ user: publicUser(user) });
     } catch (error) {
@@ -146,7 +157,8 @@ export function createAuthRouter() {
   });
 
   router.post('/logout', requireAuth, (req, res) => {
-    req.app.locals.db.prepare('DELETE FROM sessions WHERE token = ?').run(req.sessionToken);
+    req.app.locals.db.prepare('DELETE FROM sessions WHERE token = ?').run(hashToken(req.sessionToken));
+    logEvent(req, 'logout', req.user.id);
     res.setHeader('Set-Cookie', clearSessionCookie());
     res.json({ ok: true });
   });

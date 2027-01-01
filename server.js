@@ -1,6 +1,6 @@
 import { networkInterfaces } from 'node:os';
 import { startServer } from './src/app.js';
-import { HOST, PORT } from './src/config.js';
+import { HOST, PORT, databasePath } from './src/config.js';
 import { applyLabMode } from './src/labs.js';
 import { onParentExit } from './src/parent.js';
 import { checkBind, isLoopback } from './src/network.js';
@@ -24,7 +24,7 @@ if (mode.lab) onParentExit(() => process.exit(1));
 
 let server;
 try {
-  ({ server } = startServer());
+  ({ server } = startServer({ dbPath: databasePath(mode.lab) }));
 } catch (error) {
   console.error(`Não foi possível iniciar o Flix de Pote: ${error.message}`);
   process.exit(1);

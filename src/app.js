@@ -1,7 +1,7 @@
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import express from 'express';
-import { DB_PATH, HOST, PORT } from './config.js';
+import { HOST, PORT, databasePath } from './config.js';
 import { openDatabase } from './db.js';
 import { isAllowedHost } from './network.js';
 import { createAuthRouter } from './modules/auth.js';
@@ -10,6 +10,7 @@ import { createCouponRouter } from './modules/coupons.js';
 import { createLabRouter } from './modules/lab.js';
 import { createProfileRouter } from './modules/profiles.js';
 import { createSubscriptionRouter } from './modules/subscriptions.js';
+import { logRefusal } from './security-log.js';
 
 const publicDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../public');
 
@@ -38,6 +39,7 @@ function isForeignRequest(req) {
 
 function rejectForeignWrites(req, res, next) {
   if (!SAFE_METHODS.has(req.method) && isForeignRequest(req)) {
+    logRefusal(req, 'origem_recusada');
     res.status(403).json({ error: 'Origem não permitida.' });
     return;
   }
@@ -54,13 +56,17 @@ export function createApp(db) {
     res.setHeader('Referrer-Policy', 'no-referrer');
     res.setHeader(
       'Content-Security-Policy',
-      "default-src 'self'; style-src 'self'; img-src 'self'; script-src 'self'",
+      "default-src 'self'; style-src 'self'; img-src 'self'; script-src 'self'; "
+      + "frame-ancestors 'none'; base-uri 'none'; form-action 'self'",
     );
+    res.setHeader('X-Frame-Options', 'DENY');
+    if (req.path.toLowerCase().startsWith('/api')) res.setHeader('Cache-Control', 'no-store');
     next();
   });
 
   app.use((req, res, next) => {
     if (!isAllowedHost(req.headers.host, HOST)) {
+      logRefusal(req, 'host_recusado');
       res.status(403).json({ error: 'Host não permitido.' });
       return;
     }
@@ -105,7 +111,7 @@ export function createApp(db) {
 }
 
 export function startServer({ db, dbPath, port = PORT } = {}) {
-  const database = db ?? openDatabase(dbPath ?? DB_PATH);
+  const database = db ?? openDatabase(dbPath ?? databasePath(null));
   const app = createApp(database);
   const server = app.listen(port, HOST);
   return { app, db: database, server };
