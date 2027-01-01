@@ -3,6 +3,7 @@ import { fileURLToPath } from 'node:url';
 import express from 'express';
 import { DB_PATH, HOST, PORT } from './config.js';
 import { openDatabase } from './db.js';
+import { isAllowedHost } from './network.js';
 import { createAuthRouter } from './modules/auth.js';
 import { createCatalogRouter } from './modules/catalog.js';
 import { createCouponRouter } from './modules/coupons.js';
@@ -53,6 +54,13 @@ export function createApp(db) {
     next();
   });
 
+  app.use((req, res, next) => {
+    if (!isAllowedHost(req.headers.host, HOST)) {
+      res.status(403).json({ error: 'Host não permitido.' });
+      return;
+    }
+    next();
+  });
   app.use(rejectForeignWrites);
   app.use(express.json({ limit: '16kb' }));
   app.use('/api/auth', createAuthRouter());

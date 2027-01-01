@@ -2,13 +2,20 @@ import { networkInterfaces } from 'node:os';
 import { startServer } from './src/app.js';
 import { HOST, PORT } from './src/config.js';
 import { applyLabMode } from './src/labs.js';
+import { checkBind, isLoopback } from './src/network.js';
 
 let mode;
 try {
-  mode = applyLabMode(process.argv.slice(2), process.env);
+  const args = process.argv.slice(2);
+  mode = applyLabMode(args, process.env);
+  checkBind(HOST, args, mode.lab);
 } catch (error) {
   console.error(error.message);
   process.exit(1);
+}
+
+if (!isLoopback(HOST)) {
+  console.warn('ATENÇÃO: laboratório exposto na rede, com senhas públicas e sem criptografia.');
 }
 
 const { server } = startServer();
@@ -35,12 +42,12 @@ function lanUrls(port) {
 
 server.on('listening', () => {
   printMode();
-  if (HOST === '0.0.0.0') {
+  if (HOST === '0.0.0.0' || HOST === '::') {
     console.log(`Flix de Pote disponível na rede local, porta ${PORT}`);
     for (const url of lanUrls(PORT)) console.log(url);
     return;
   }
-  console.log(`Flix de Pote disponível em http://${HOST}:${PORT}`);
+  console.log(`Flix de Pote disponível em http://${HOST.includes(':') ? `[${HOST}]` : HOST}:${PORT}`);
 });
 
 server.on('error', (error) => {

@@ -12,7 +12,7 @@ O `npm start` sobe o modo seguro: as quatro falhas de laboratório ficam desliga
 
 ## Aviso
 
-Este projeto contém vulnerabilidades **intencionais**, e só quando o exercício correspondente está ligado. Use somente em localhost, com os dados descartáveis do laboratório. Não exponha a porta para a rede, não use contas reais e não trate o checkout como pagamento. O botão **Restaurar dados** devolve o banco ao início e encerra a sessão.
+Este projeto contém vulnerabilidades **intencionais**, e só quando o exercício correspondente está ligado. Use somente em localhost, com os dados descartáveis do laboratório. Não exponha a porta para a rede (o servidor recusa `HOST` externo sem `--allow-lan`, e sempre recusa com um exercício ligado), não use contas reais e não trate o checkout como pagamento. O botão **Restaurar dados** devolve o banco ao início e encerra a sessão.
 
 ## Desafios
 
