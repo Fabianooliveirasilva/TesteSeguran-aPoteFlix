@@ -70,6 +70,10 @@ Trocar de plano descarta os dias restantes do plano atual, e a tela pede confirm
 
 Cupons de exemplo: `POTEBEMVINDO` e `NOITEDECINEMA`. O cupom estende o plano ativo; sem assinatura ativa, dá o Pote Solo.
 
+## Auditoria de segurança
+
+Este repositório passou por uma auditoria de segurança com 25 achados, todos resolvidos. O relatório, com imagens de antes e depois, está em [English](AUDITORIA/REPORT.en.md), [Español](AUDITORIA/INFORME.es.md) e [Português](AUDITORIA/RELATORIO.pt-BR.md).
+
 ## Vídeo
 
 O passo a passo em vídeo sai no canal **Douglas Lockshield**.
