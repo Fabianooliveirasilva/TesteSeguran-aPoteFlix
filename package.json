@@ -5,7 +5,7 @@
   "description": "Streaming fictício para treinamento local de segurança de aplicações.",
   "type": "module",
   "engines": {
-    "node": ">=22.5"
+    "node": "^24.12.0 || >=25.1.0"
   },
   "scripts": {
     "start": "node --disable-warning=ExperimentalWarning server.js",

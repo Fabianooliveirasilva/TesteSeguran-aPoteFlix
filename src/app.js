@@ -12,6 +12,32 @@ import { createSubscriptionRouter } from './modules/subscriptions.js';
 
 const publicDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../public');
 
+const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
+
+// SameSite=Strict não separa portas: outra porta do mesmo host ainda envia o cookie.
+// Clientes sem navegador não mandam estes cabeçalhos e continuam aceitos.
+function isForeignRequest(req) {
+  const site = req.headers['sec-fetch-site'];
+  if (site && site !== 'same-origin' && site !== 'none') return true;
+
+  const { origin, host } = req.headers;
+  if (!origin) return false;
+  try {
+    const source = new URL(origin);
+    return source.host !== new URL(`${source.protocol}//${host}`).host;
+  } catch {
+    return true;
+  }
+}
+
+function rejectForeignWrites(req, res, next) {
+  if (!SAFE_METHODS.has(req.method) && isForeignRequest(req)) {
+    res.status(403).json({ error: 'Origem não permitida.' });
+    return;
+  }
+  next();
+}
+
 export function createApp(db) {
   const app = express();
   app.disable('x-powered-by');
@@ -27,6 +53,7 @@ export function createApp(db) {
     next();
   });
 
+  app.use(rejectForeignWrites);
   app.use(express.json({ limit: '16kb' }));
   app.use('/api/auth', createAuthRouter());
   app.use('/api/profile', createProfileRouter());
