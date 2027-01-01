@@ -42,7 +42,7 @@ npm start
 
 Abra http://127.0.0.1:3000.
 
-Os dados ficam em `data/flix.db`, que não entra no Git. Para os testes automáticos:
+Os dados ficam em `data/flix.db`, e cada exercício usa o próprio arquivo (`data/flix-<exercício>.db`). Nenhum deles entra no Git. O terminal registra logins, falhas, logouts e restaurações. Para os testes automáticos:
 
 ```bash
 npm test

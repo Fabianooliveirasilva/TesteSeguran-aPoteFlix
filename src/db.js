@@ -1,8 +1,8 @@
 import { randomBytes } from 'node:crypto';
-import { mkdirSync } from 'node:fs';
+import { chmodSync, closeSync, existsSync, mkdirSync, openSync } from 'node:fs';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { hashPassword } from './passwords.js';
+import { hashPassword, hashToken } from './passwords.js';
 
 export const DEMO_PASSWORD = 'pipoca';
 export const DEMO_FREE_EMAIL = 'maria.costa@pote.local';
@@ -12,6 +12,9 @@ export const SINGLE_USE_COUPON = 'NOITEDECINEMA';
 
 // "POTE" em ASCII. Identifica o arquivo como banco deste projeto.
 const APPLICATION_ID = 0x504f5445;
+// Versão 1: sessions.token guarda o hash, e não o token.
+const SCHEMA_VERSION = 1;
+const LOCK_WAIT_MS = 2000;
 const REQUIRED_TABLES = ['sessions', 'movies', 'coupons'];
 const KNOWN_TABLES = new Set([
   ...REQUIRED_TABLES, 'users', 'users_next', 'redemptions', 'redemptions_next', 'orders', 'lab_secret',
@@ -204,14 +207,13 @@ function seed(db) {
   const premiumUntil = new Date(now.getTime());
   premiumUntil.setUTCDate(premiumUntil.getUTCDate() + 30);
   const createdAt = now.toISOString();
-  const passwordHash = hashPassword(DEMO_PASSWORD);
 
   const insertUser = db.prepare(`
     INSERT INTO users (email, name, password_hash, plan, premium_until, created_at)
     VALUES (?, ?, ?, ?, ?, ?)
   `);
-  insertUser.run(DEMO_FREE_EMAIL, 'Maria Costa', passwordHash, 'free', null, createdAt);
-  insertUser.run(DEMO_PREMIUM_EMAIL, 'João Lima', passwordHash, 'familia', premiumUntil.toISOString(), createdAt);
+  insertUser.run(DEMO_FREE_EMAIL, 'Maria Costa', hashPassword(DEMO_PASSWORD), 'free', null, createdAt);
+  insertUser.run(DEMO_PREMIUM_EMAIL, 'João Lima', hashPassword(DEMO_PASSWORD), 'familia', premiumUntil.toISOString(), createdAt);
 
   const insertMovie = db.prepare(`
     INSERT INTO movies (title, synopsis, year, genre, duration_min, tier, tone, storage_path, playback_token)
@@ -235,19 +237,27 @@ function insertLabSecret(db) {
 }
 
 export function openDatabase(filename = ':memory:') {
-  if (filename !== ':memory:') {
-    mkdirSync(path.dirname(filename), { recursive: true });
+  const inFile = filename !== ':memory:';
+  if (inFile) {
+    mkdirSync(path.dirname(filename), { recursive: true, mode: 0o700 });
+    if (!existsSync(filename)) closeSync(openSync(filename, 'a', 0o600));
   }
 
   const db = new DatabaseSync(filename);
   try {
+    db.exec(`PRAGMA busy_timeout = ${LOCK_WAIT_MS}`);
     // Antes de qualquer escrita: o arquivo pode ser de outro projeto.
     if (!isOwnDatabase(db)) {
       throw new Error(`${filename} parece ser o banco de outro projeto. Nada foi alterado; confira DB_PATH.`);
     }
     db.enableDefensive(true);
-    if (filename !== ':memory:') db.exec('PRAGMA journal_mode = WAL');
-    prepareDatabase(db);
+    db.exec('PRAGMA secure_delete = ON');
+    if (inFile) {
+      restrictAccess(filename);
+      enableWal(db);
+    }
+    const hadPlainTokens = prepareDatabase(db);
+    if (inFile && hadPlainTokens) purgeFreePages(db);
     return db;
   } catch (error) {
     db.close();
@@ -255,17 +265,67 @@ export function openDatabase(filename = ':memory:') {
   }
 }
 
+// O SQLite cria -wal e -shm com a mesma permissão do arquivo principal.
+function restrictAccess(filename) {
+  for (const name of [filename, `${filename}-wal`, `${filename}-shm`]) {
+    if (!existsSync(name)) continue;
+    try {
+      chmodSync(name, 0o600);
+    } catch (error) {
+      console.warn(`Não foi possível restringir o acesso a ${name}: ${error.message}`);
+    }
+  }
+}
+
+// A troca para WAL não respeita o busy_timeout, então a espera é feita aqui.
+function enableWal(db) {
+  const deadline = Date.now() + LOCK_WAIT_MS;
+  for (;;) {
+    try {
+      db.exec('PRAGMA journal_mode = WAL');
+      return;
+    } catch (error) {
+      if (!/locked/.test(error.message) || Date.now() > deadline) throw error;
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 20);
+    }
+  }
+}
+
+// Tokens antigos em texto puro podem restar em páginas livres. Se falhar, o banco continua válido.
+function purgeFreePages(db) {
+  try {
+    db.exec('VACUUM');
+    db.exec('PRAGMA wal_checkpoint(TRUNCATE)');
+  } catch (error) {
+    console.warn(`Não foi possível limpar dados antigos do banco: ${error.message}`);
+  }
+}
+
+function hashStoredTokens(db) {
+  const { user_version: version } = db.prepare('PRAGMA user_version').get();
+  if (version >= SCHEMA_VERSION) return false;
+  const update = db.prepare('UPDATE sessions SET token = ? WHERE token = ?');
+  const rows = db.prepare('SELECT token FROM sessions').all();
+  for (const { token } of rows) update.run(hashToken(token), token);
+  db.exec(`PRAGMA user_version = ${SCHEMA_VERSION}`);
+  return db.prepare('SELECT COUNT(*) AS total FROM users').get().total > 0;
+}
+
+// Devolve true se o banco veio de uma versão que guardava tokens em texto puro.
 function prepareDatabase(db) {
+  let hadPlainTokens;
   // A troca de tabelas exige chaves estrangeiras desligadas, o que só tem efeito fora da transação.
   db.exec('PRAGMA foreign_keys = OFF');
   inTransaction(db, () => {
     migrate(db);
+    hadPlainTokens = hashStoredTokens(db);
     const row = db.prepare('SELECT COUNT(*) AS total FROM users').get();
     if (row.total === 0) seed(db);
     else if (!db.prepare('SELECT id FROM lab_secret WHERE id = 1').get()) insertLabSecret(db);
     db.exec(`PRAGMA application_id = ${APPLICATION_ID}`);
   });
   db.exec('PRAGMA foreign_keys = ON');
+  return hadPlainTokens;
 }
 
 function inTransaction(db, work) {
@@ -296,4 +356,6 @@ export function resetDatabase(db) {
     `);
     seed(db);
   });
+  // Sem isso, os dados apagados continuariam no arquivo -wal.
+  db.exec('PRAGMA wal_checkpoint(TRUNCATE)');
 }

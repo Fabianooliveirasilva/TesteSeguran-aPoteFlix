@@ -2,6 +2,7 @@ import { timingSafeEqual } from 'node:crypto';
 import { Router } from 'express';
 import { resetDatabase } from '../db.js';
 import { textField } from '../input.js';
+import { logEvent } from '../security-log.js';
 import { clearSessionCookie, requireAuth } from './auth.js';
 
 export const SESSION_LINES = [
@@ -27,6 +28,7 @@ export function createLabRouter() {
 
   router.post('/reset', requireAuth, (req, res) => {
     resetDatabase(req.app.locals.db);
+    logEvent(req, 'reset', req.user.id);
     res.setHeader('Set-Cookie', clearSessionCookie());
     res.json({ ok: true, message: 'Dados do laboratório restaurados.' });
   });

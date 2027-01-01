@@ -11,6 +11,7 @@ import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { startServer } from '../src/app.js';
 import { DEMO_FREE_EMAIL, DEMO_PASSWORD, openDatabase } from '../src/db.js';
+import { hashToken } from '../src/passwords.js';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -149,7 +150,7 @@ function create(file, sql) {
 }
 
 function assertMigrated(db) {
-  const owner = db.prepare("SELECT email, plan FROM users JOIN sessions ON user_id = users.id WHERE token = 'tok-ana'").get();
+  const owner = db.prepare("SELECT email, plan FROM users JOIN sessions ON user_id = users.id WHERE token = ?").get(hashToken('tok-ana'));
   assert.deepEqual({ ...owner }, { email: 'ana@pote.local', plan: 'familia' });
   assert.equal(db.prepare('SELECT COUNT(*) AS total FROM redemptions WHERE user_id = 1 AND lab = 0').get().total, 1);
   assert.equal(db.prepare("SELECT COUNT(*) AS total FROM sqlite_master WHERE name LIKE '%_next'").get().total, 0);
