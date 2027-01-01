@@ -49,6 +49,21 @@ function premiumDays(user) {
   return Math.round(remaining / 86400000);
 }
 
+// Texto dos dias perdidos ao passar para `planId`, ou vazio se não há perda.
+function lostDays(user, planId) {
+  if (!user?.isPremium || user.plan === planId) return '';
+  const days = Math.max(1, premiumDays(user));
+  return `${days} ${days === 1 ? 'dia' : 'dias'} de ${user.planName}`;
+}
+
+// Consulta o servidor antes de perguntar: o plano pode ter mudado em outra aba.
+async function confirmPlanChange(planId, planName) {
+  const { user } = await api('/api/subscription');
+  state.user = user;
+  const lost = lostDays(user, planId);
+  return !lost || window.confirm(`Você ainda tem ${lost}. Esse tempo é perdido ao mudar para ${planName}. Continuar?`);
+}
+
 async function api(path, options = {}) {
   const headers = {
     Accept: 'application/json',
@@ -368,6 +383,7 @@ function checkoutHtml() {
     `;
   }
 
+  const lost = lostDays(state.user, order.plan);
   return `
     <section id="checkout">
       <h1>Checkout</h1>
@@ -380,6 +396,7 @@ function checkoutHtml() {
           <p>Período: 1 mês</p>
           <p>Pedido ${order.id}</p>
           <p>Status: <strong>${esc(order.status)}</strong></p>
+          ${lost ? `<p><strong>Atenção:</strong> a troca descarta ${esc(lost)}.</p>` : ''}
         </article>
         <form id="checkout-form" class="panel" data-form="checkout">
           <h2>Dados de teste</h2>
@@ -573,6 +590,7 @@ document.addEventListener('click', (event) => {
   if (action === 'downgrade') {
     run(async () => {
       try {
+        if (!await confirmPlanChange('free', 'Free')) return;
         const data = await api('/api/subscription/free', {
           method: 'POST',
           body: JSON.stringify({ plan: 'free' }),
@@ -709,6 +727,8 @@ document.addEventListener('submit', (event) => {
     const payload = new FormData(form);
     run(async () => {
       try {
+        // Sem render ao cancelar, para manter o que foi digitado no formulário.
+        if (!await confirmPlanChange(state.checkout.plan, state.checkout.planName)) return;
         const data = await api(`/api/subscription/orders/${state.checkout.id}/pay`, {
           method: 'POST',
           body: JSON.stringify({

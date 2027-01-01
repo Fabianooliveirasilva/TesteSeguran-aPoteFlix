@@ -12,7 +12,7 @@ O `npm start` sobe o modo seguro: as quatro falhas de laboratório ficam desliga
 
 ## Aviso
 
-Este projeto contém vulnerabilidades **intencionais**, e só quando o exercício correspondente está ligado. Use somente em localhost, com os dados descartáveis do laboratório. Não exponha a porta para a rede (o servidor recusa `HOST` externo sem `--allow-lan`, e sempre recusa com um exercício ligado), não use contas reais e não trate o checkout como pagamento. O botão **Restaurar dados** devolve o banco ao início e encerra a sessão.
+Este projeto contém vulnerabilidades **intencionais**, e só quando o exercício correspondente está ligado. Use somente em localhost, com os dados descartáveis do laboratório. Não exponha a porta para a rede (o servidor recusa `HOST` externo sem `--allow-lan`, e sempre recusa com um exercício ligado), não use contas reais e não trate o checkout como pagamento. O botão **Restaurar dados** devolve o banco ao início, apaga os dados de todas as contas e encerra todas as sessões. Ele fica desativado com o servidor aberto na rede.
 
 ## Desafios
 
@@ -66,7 +66,9 @@ Dez senhas erradas seguidas bloqueiam a conta por até 5 minutos naquela máquin
 
 Os planos pagos liberam a coleção Premium. A troca acontece pelo checkout de teste, com o cartão fictício mostrado na própria página. O número não é armazenado e nada é cobrado.
 
-Cupons de exemplo: `POTEBEMVINDO` e `NOITEDECINEMA`.
+Trocar de plano descarta os dias restantes do plano atual, e a tela pede confirmação antes.
+
+Cupons de exemplo: `POTEBEMVINDO` e `NOITEDECINEMA`. O cupom estende o plano ativo; sem assinatura ativa, dá o Pote Solo.
 
 ## Vídeo
 

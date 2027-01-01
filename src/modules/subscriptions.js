@@ -1,6 +1,6 @@
 import { Router } from 'express';
-import { formatPrice, isPaidPlan, isTestPayment, planById, publicPlans } from '../plans.js';
-import { publicUser, requireAuth } from './auth.js';
+import { formatPrice, isTestPayment, planById, publicPlans } from '../plans.js';
+import { isPremium, publicUser, requireAuth } from './auth.js';
 
 const MAX_LISTED_ORDERS = 50;
 
@@ -60,10 +60,14 @@ export function grantPlan(db, userId, planId, months) {
   return db.prepare('SELECT * FROM users WHERE id = ?').get(userId);
 }
 
+// Um plano vencido não volta: quem não tem assinatura ativa recebe o Solo.
+function planToExtend(user) {
+  return isPremium(user) ? user.plan : 'solo';
+}
+
 export function extendPremium(db, userId, months) {
   const user = db.prepare('SELECT * FROM users WHERE id = ?').get(userId);
-  const planId = isPaidPlan(user.plan) ? user.plan : 'solo';
-  return grantPlan(db, userId, planId, months);
+  return grantPlan(db, userId, planToExtend(user), months);
 }
 
 export function addPremiumDays(db, userId, days) {
@@ -72,9 +76,8 @@ export function addPremiumDays(db, userId, days) {
   const currentEnd = user.premium_until ? new Date(user.premium_until) : null;
   const base = currentEnd && currentEnd > now ? currentEnd : now;
   const until = new Date(base.getTime() + days * 24 * 60 * 60 * 1000);
-  const planId = isPaidPlan(user.plan) ? user.plan : 'solo';
   db.prepare('UPDATE users SET plan = ?, premium_until = ? WHERE id = ?').run(
-    planId,
+    planToExtend(user),
     until.toISOString(),
     userId,
   );
