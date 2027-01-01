@@ -1,0 +1,21 @@
+{
+  "name": "flix-de-pote",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Streaming fictício para treinamento local de segurança de aplicações.",
+  "type": "module",
+  "engines": {
+    "node": ">=22.5"
+  },
+  "scripts": {
+    "start": "node --disable-warning=ExperimentalWarning server.js",
+    "start:mass-assignment": "node scripts/start-lab.js mass-assignment",
+    "start:match-replace": "node scripts/start-lab.js match-replace",
+    "start:excessive-data": "node scripts/start-lab.js excessive-data",
+    "start:race-condition": "node scripts/start-lab.js race-condition",
+    "test": "node --disable-warning=ExperimentalWarning --test"
+  },
+  "dependencies": {
+    "express": "^4.21.2"
+  }
+}
