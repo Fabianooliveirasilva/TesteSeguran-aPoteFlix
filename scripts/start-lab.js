@@ -1,25 +1,16 @@
 import { spawn } from 'node:child_process';
+import { LAB_FLAGS, LAB_USAGE } from '../src/labs.js';
 
-const flags = {
-  'mass-assignment': 'LAB_MASS_ASSIGNMENT',
-  'match-replace': 'LAB_MATCH_REPLACE',
-  'excessive-data': 'LAB_EXCESSIVE_DATA',
-  'race-condition': 'LAB_RACE_CONDITION',
-};
-
-const flag = flags[process.argv[2]];
-if (!flag) {
-  console.error('Informe mass-assignment, match-replace, excessive-data ou race-condition.');
+const lab = process.argv[2];
+if (!lab || !Object.hasOwn(LAB_FLAGS, lab)) {
+  console.error(LAB_USAGE);
   process.exit(1);
 }
 
 const child = spawn(
   process.execPath,
-  ['--disable-warning=ExperimentalWarning', 'server.js'],
-  {
-    stdio: 'inherit',
-    env: { ...process.env, [flag]: 'true' },
-  },
+  ['--disable-warning=ExperimentalWarning', 'server.js', `--lab=${lab}`],
+  { stdio: 'inherit' },
 );
 
 child.on('exit', (code, signal) => {

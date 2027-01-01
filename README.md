@@ -8,7 +8,7 @@ Streaming fictício para treinar segurança de aplicações web na sua própria 
 
 O Flix de Pote imita uma plataforma de filmes para que seja possível observar, com calma, falhas comuns de autorização e de lógica. Tudo roda em Node.js, com SQLite embutido e uma interface própria. Os filmes, os pôsteres e os nomes são originais.
 
-O `npm start` sobe o modo seguro: as quatro falhas de laboratório ficam desligadas e o servidor escuta apenas em `127.0.0.1`. Cada exercício liga com uma variável de ambiente, de forma independente.
+O `npm start` sobe o modo seguro: as quatro falhas de laboratório ficam desligadas e o servidor escuta apenas em `127.0.0.1`. Cada exercício liga com o próprio comando, um por vez, e o terminal informa qual falha está ativa. Variáveis `LAB_*` já exportadas são ignoradas.
 
 ## Aviso
 
@@ -29,7 +29,7 @@ Há também uma flag bônus, no formato `FLAG{...}`, escondida no laboratório. 
 
 ## Requisitos
 
-- Node.js 22.5 ou mais recente. O SQLite já vem no Node.
+- Node.js 24.12 ou mais recente (na linha 25, a partir da 25.1). O SQLite já vem no Node.
 - Navegador moderno.
 - Nada de banco externo, chave de API ou conta na nuvem.
 
