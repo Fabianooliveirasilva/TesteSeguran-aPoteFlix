@@ -2,6 +2,7 @@ import { networkInterfaces } from 'node:os';
 import { startServer } from './src/app.js';
 import { HOST, PORT } from './src/config.js';
 import { applyLabMode } from './src/labs.js';
+import { onParentExit } from './src/parent.js';
 import { checkBind, isLoopback } from './src/network.js';
 
 let mode;
@@ -18,7 +19,16 @@ if (!isLoopback(HOST)) {
   console.warn('ATENÇÃO: laboratório exposto na rede, com senhas públicas e sem criptografia.');
 }
 
-const { server } = startServer();
+// Um servidor com falha ligada não pode continuar ativo sem ninguém saber.
+if (mode.lab) onParentExit(() => process.exit(1));
+
+let server;
+try {
+  ({ server } = startServer());
+} catch (error) {
+  console.error(`Não foi possível iniciar o Flix de Pote: ${error.message}`);
+  process.exit(1);
+}
 
 function printMode() {
   if (mode.ignored.length > 0) {

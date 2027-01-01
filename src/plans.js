@@ -1,3 +1,5 @@
+import { textField } from './input.js';
+
 export const PLAN_IDS = ['free', 'solo', 'familia', 'ostentacao'];
 
 const PLANS = [
@@ -91,10 +93,10 @@ export function publicPlans() {
 }
 
 export function isTestPayment(body) {
-  const holder = String(body?.holder || '').trim().toLowerCase();
-  const number = String(body?.number || '').replace(/\s+/g, '');
-  const expiry = String(body?.expiry || '').trim();
-  const cvv = String(body?.cvv || '').trim();
+  const holder = textField(body?.holder).trim().toLowerCase();
+  const number = textField(body?.number).replace(/\s+/g, '');
+  const expiry = textField(body?.expiry).trim();
+  const cvv = textField(body?.cvv).trim();
   return holder === TEST_PAYMENT.holder.toLowerCase()
     && number === TEST_PAYMENT.number
     && expiry === TEST_PAYMENT.expiry

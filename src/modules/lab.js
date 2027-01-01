@@ -1,6 +1,7 @@
 import { timingSafeEqual } from 'node:crypto';
 import { Router } from 'express';
 import { resetDatabase } from '../db.js';
+import { textField } from '../input.js';
 import { clearSessionCookie, requireAuth } from './auth.js';
 
 export const SESSION_LINES = [
@@ -41,7 +42,7 @@ export function createLabRouter() {
 
   router.post('/session', requireAuth, (req, res) => {
     const secret = req.app.locals.db.prepare('SELECT flag FROM lab_secret WHERE id = 1').get();
-    const code = String(req.body?.code || '').trim();
+    const code = textField(req.body?.code).trim();
     if (!secret || !sameSecret(secret.flag, code)) {
       res.status(404).json({ error: 'Código desconhecido.' });
       return;

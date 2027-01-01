@@ -13,6 +13,11 @@ import { createSubscriptionRouter } from './modules/subscriptions.js';
 
 const publicDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../public');
 
+const CLIENT_ERRORS = {
+  413: 'Conteúdo grande demais.',
+  415: 'Formato de conteúdo não aceito.',
+};
+
 const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
 
 // SameSite=Strict não separa portas: outra porta do mesmo host ainda envia o cookie.
@@ -86,6 +91,10 @@ export function createApp(db) {
     }
     if (error instanceof SyntaxError && 'body' in error) {
       res.status(400).json({ error: 'JSON inválido.' });
+      return;
+    }
+    if (error.status >= 400 && error.status < 500) {
+      res.status(error.status).json({ error: CLIENT_ERRORS[error.status] ?? 'Requisição inválida.' });
       return;
     }
     console.error(error);

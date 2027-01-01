@@ -1,5 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import { Router } from 'express';
+import { textField } from '../input.js';
 import { createLoginLimiter } from '../login-limiter.js';
 import { isPaidPlan, planById } from '../plans.js';
 import { hashPassword, verifyPassword } from '../passwords.js';
@@ -53,7 +54,12 @@ export function tokenFrom(req) {
   const raw = req.headers.cookie || '';
   for (const part of raw.split(';')) {
     const [name, ...rest] = part.trim().split('=');
-    if (name === COOKIE) return decodeURIComponent(rest.join('='));
+    if (name !== COOKIE) continue;
+    try {
+      return decodeURIComponent(rest.join('='));
+    } catch {
+      return null;
+    }
   }
   return null;
 }
@@ -88,8 +94,8 @@ export function createAuthRouter() {
 
   router.post('/login', async (req, res, next) => {
     try {
-      const email = String(req.body?.email || '').trim().toLowerCase();
-      const password = String(req.body?.password || '');
+      const email = textField(req.body?.email).trim().toLowerCase();
+      const password = textField(req.body?.password);
 
       if (!email || !password) {
         res.status(400).json({ error: 'Informe e-mail e senha.' });
