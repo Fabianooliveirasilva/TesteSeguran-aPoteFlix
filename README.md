@@ -55,6 +55,8 @@ npm test
 | Maria Costa | maria.costa@pote.local | pipoca | Free |
 | João Lima | joao.lima@pote.local | pipoca | Pote Família |
 
+Dez senhas erradas seguidas bloqueiam a conta por até 5 minutos naquela máquina. A sessão vale 7 dias.
+
 | Plano | Preço fictício |
 | --- | --- |
 | Free | R$ 0,00/mês |
