@@ -3,7 +3,7 @@ import { fileURLToPath } from 'node:url';
 import express from 'express';
 import { HOST, PORT, databasePath } from './config.js';
 import { openDatabase } from './db.js';
-import { isAllowedHost } from './network.js';
+import { isAllowedHost, isLoopback } from './network.js';
 import { createAuthRouter } from './modules/auth.js';
 import { createCatalogRouter } from './modules/catalog.js';
 import { createCouponRouter } from './modules/coupons.js';
@@ -46,7 +46,7 @@ function rejectForeignWrites(req, res, next) {
   next();
 }
 
-export function createApp(db) {
+export function createApp(db, { host = HOST } = {}) {
   const app = express();
   app.disable('x-powered-by');
   app.locals.db = db;
@@ -65,7 +65,7 @@ export function createApp(db) {
   });
 
   app.use((req, res, next) => {
-    if (!isAllowedHost(req.headers.host, HOST)) {
+    if (!isAllowedHost(req.headers.host, host)) {
       logRefusal(req, 'host_recusado');
       res.status(403).json({ error: 'Host não permitido.' });
       return;
@@ -79,7 +79,7 @@ export function createApp(db) {
   app.use('/api/subscription', createSubscriptionRouter());
   app.use('/api/catalog', createCatalogRouter());
   app.use('/api/coupons', createCouponRouter());
-  app.use('/api/lab', createLabRouter());
+  app.use('/api/lab', createLabRouter({ canReset: isLoopback(host) }));
   app.use(express.static(publicDir, { dotfiles: 'deny', index: 'index.html' }));
 
   app.use((req, res) => {

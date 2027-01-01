@@ -2,7 +2,7 @@ import { timingSafeEqual } from 'node:crypto';
 import { Router } from 'express';
 import { resetDatabase } from '../db.js';
 import { textField } from '../input.js';
-import { logEvent } from '../security-log.js';
+import { logEvent, logRefusal } from '../security-log.js';
 import { clearSessionCookie, requireAuth } from './auth.js';
 
 export const SESSION_LINES = [
@@ -23,10 +23,16 @@ function sameSecret(left, right) {
   return timingSafeEqual(a, b);
 }
 
-export function createLabRouter() {
+export function createLabRouter({ canReset }) {
   const router = Router();
 
   router.post('/reset', requireAuth, (req, res) => {
+    // O reset apaga os dados de todas as contas, então não pode ficar ao alcance de outras máquinas.
+    if (!canReset) {
+      logRefusal(req, 'reset_recusado');
+      res.status(403).json({ error: 'A restauração fica desativada com o servidor aberto na rede.' });
+      return;
+    }
     resetDatabase(req.app.locals.db);
     logEvent(req, 'reset', req.user.id);
     res.setHeader('Set-Cookie', clearSessionCookie());
