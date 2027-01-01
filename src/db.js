@@ -10,6 +10,14 @@ export const DEMO_PREMIUM_EMAIL = 'joao.lima@pote.local';
 export const WELCOME_COUPON = 'POTEBEMVINDO';
 export const SINGLE_USE_COUPON = 'NOITEDECINEMA';
 
+// "POTE" em ASCII. Identifica o arquivo como banco deste projeto.
+const APPLICATION_ID = 0x504f5445;
+const REQUIRED_TABLES = ['sessions', 'movies', 'coupons'];
+const KNOWN_TABLES = new Set([
+  ...REQUIRED_TABLES, 'users', 'users_next', 'redemptions', 'redemptions_next', 'orders', 'lab_secret',
+]);
+const USER_COLUMNS = 'created_at,email,id,name,password_hash,plan,premium_until';
+
 const MOVIES = [
   ['O Pote Perdido', 'Um cartógrafo acha um pote de barro cuja tampa desenha o mapa de uma cidade que ninguém visitou.', 2019, 'Aventura', 108, 'free', 'rose', 'vault/pote-perdido.labmedia'],
   ['Noite de Pipoca', 'Três vizinhos convertem a lavanderia do prédio em um cinema que só funciona depois da meia-noite.', 2021, 'Comédia', 96, 'free', 'brick', 'vault/noite-de-pipoca.labmedia'],
@@ -25,7 +33,37 @@ const MOVIES = [
   ['Arquipélago Interno', 'Uma cartógrafa mapeia ilhas que surgem apenas na memória de quem afirma ter viajado.', 2026, 'Aventura', 128, 'premium', 'ember', 'vault/arquipelago-interno.labmedia', 'pote-stream-arquipelago-interno'],
 ];
 
+function tableNames(db) {
+  const rows = db.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'").all();
+  return new Set(rows.map((row) => row.name));
+}
+
+// Bancos criados antes do APPLICATION_ID são reconhecidos pelas tabelas e pelas colunas de users.
+function isOwnDatabase(db) {
+  const id = db.prepare('PRAGMA application_id').get().application_id;
+  if (id !== 0) return id === APPLICATION_ID;
+
+  const tables = tableNames(db);
+  if (tables.size === 0) return true;
+  if (![...tables].every((name) => KNOWN_TABLES.has(name))) return false;
+  if (!REQUIRED_TABLES.every((name) => tables.has(name))) return false;
+  const users = tables.has('users') ? 'users' : 'users_next';
+  const columns = db.prepare(`PRAGMA table_info(${users})`).all().map((column) => column.name);
+  return columns.sort().join() === USER_COLUMNS;
+}
+
+// Conclui a troca de tabela que uma versão anterior, sem transação, pode ter deixado pela metade.
+function recoverTables(db) {
+  const tables = tableNames(db);
+  for (const name of ['users', 'redemptions']) {
+    if (tables.has(`${name}_next`) && !tables.has(name)) {
+      db.exec(`ALTER TABLE ${name}_next RENAME TO ${name}`);
+    }
+  }
+}
+
 function migrate(db) {
+  recoverTables(db);
   db.exec(`
     CREATE TABLE IF NOT EXISTS users (
       id INTEGER PRIMARY KEY,
@@ -100,8 +138,8 @@ function migrate(db) {
 function ensureRedemptionLedger(db) {
   const columns = db.prepare('PRAGMA table_info(redemptions)').all();
   if (!columns.some((column) => column.name === 'lab')) {
-    db.exec('PRAGMA foreign_keys = OFF');
     db.exec(`
+      DROP TABLE IF EXISTS redemptions_next;
       CREATE TABLE redemptions_next (
         id INTEGER PRIMARY KEY,
         user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -114,7 +152,6 @@ function ensureRedemptionLedger(db) {
       DROP TABLE redemptions;
       ALTER TABLE redemptions_next RENAME TO redemptions;
     `);
-    db.exec('PRAGMA foreign_keys = ON');
   }
   db.exec(`
     CREATE UNIQUE INDEX IF NOT EXISTS redemptions_user_code_once
@@ -141,8 +178,8 @@ function ensurePlanConstraint(db) {
   const row = db.prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'users'").get();
   if (!row || String(row.sql).includes("'ostentacao'")) return;
 
-  db.exec('PRAGMA foreign_keys = OFF');
   db.exec(`
+    DROP TABLE IF EXISTS users_next;
     CREATE TABLE users_next (
       id INTEGER PRIMARY KEY,
       email TEXT NOT NULL UNIQUE,
@@ -160,7 +197,6 @@ function ensurePlanConstraint(db) {
     DROP TABLE users;
     ALTER TABLE users_next RENAME TO users;
   `);
-  db.exec('PRAGMA foreign_keys = ON');
 }
 
 function seed(db) {
@@ -204,20 +240,51 @@ export function openDatabase(filename = ':memory:') {
   }
 
   const db = new DatabaseSync(filename);
-  db.enableDefensive(true);
-  db.exec('PRAGMA foreign_keys = ON');
-  if (filename !== ':memory:') db.exec('PRAGMA journal_mode = WAL');
-  migrate(db);
+  try {
+    // Antes de qualquer escrita: o arquivo pode ser de outro projeto.
+    if (!isOwnDatabase(db)) {
+      throw new Error(`${filename} parece ser o banco de outro projeto. Nada foi alterado; confira DB_PATH.`);
+    }
+    db.enableDefensive(true);
+    if (filename !== ':memory:') db.exec('PRAGMA journal_mode = WAL');
+    prepareDatabase(db);
+    return db;
+  } catch (error) {
+    db.close();
+    throw error;
+  }
+}
 
-  const row = db.prepare('SELECT COUNT(*) AS total FROM users').get();
-  if (row.total === 0) seed(db);
-  else if (!db.prepare('SELECT id FROM lab_secret WHERE id = 1').get()) insertLabSecret(db);
-  return db;
+function prepareDatabase(db) {
+  // A troca de tabelas exige chaves estrangeiras desligadas, o que só tem efeito fora da transação.
+  db.exec('PRAGMA foreign_keys = OFF');
+  inTransaction(db, () => {
+    migrate(db);
+    const row = db.prepare('SELECT COUNT(*) AS total FROM users').get();
+    if (row.total === 0) seed(db);
+    else if (!db.prepare('SELECT id FROM lab_secret WHERE id = 1').get()) insertLabSecret(db);
+    db.exec(`PRAGMA application_id = ${APPLICATION_ID}`);
+  });
+  db.exec('PRAGMA foreign_keys = ON');
+}
+
+function inTransaction(db, work) {
+  db.exec('BEGIN IMMEDIATE');
+  try {
+    work();
+    db.exec('COMMIT');
+  } catch (error) {
+    try {
+      db.exec('ROLLBACK');
+    } catch {
+      /* a transação já foi encerrada */
+    }
+    throw error;
+  }
 }
 
 export function resetDatabase(db) {
-  db.exec('BEGIN IMMEDIATE');
-  try {
+  inTransaction(db, () => {
     db.exec(`
       DELETE FROM redemptions;
       DELETE FROM sessions;
@@ -228,13 +295,5 @@ export function resetDatabase(db) {
       DELETE FROM lab_secret;
     `);
     seed(db);
-    db.exec('COMMIT');
-  } catch (error) {
-    try {
-      db.exec('ROLLBACK');
-    } catch {
-      /* a transação já foi encerrada */
-    }
-    throw error;
-  }
+  });
 }

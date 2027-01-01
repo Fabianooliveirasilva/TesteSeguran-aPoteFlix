@@ -596,8 +596,13 @@ document.addEventListener('click', (event) => {
     run(async () => {
       try {
         await api('/api/auth/logout', { method: 'POST' });
-      } catch {
-        /* a sessão local é encerrada mesmo se o servidor já a invalidou */
+      } catch (error) {
+        // 401 indica que a sessão já acabou. Em qualquer outro erro, ela pode continuar válida.
+        if (error.status !== 401) {
+          state.notice = { type: 'error', text: 'Não foi possível sair. A conta continua conectada; tente de novo.' };
+          render();
+          return;
+        }
       }
       state.user = null;
       state.player = null;

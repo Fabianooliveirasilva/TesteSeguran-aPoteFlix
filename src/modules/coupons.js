@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import { textField } from '../input.js';
 import { publicUser, requireAuth } from './auth.js';
 import { addPremiumDays } from './subscriptions.js';
 
@@ -146,7 +147,7 @@ export function createCouponRouter() {
 
   router.post('/redeem', async (req, res, next) => {
     try {
-      const code = String(req.body?.code || '').trim().toUpperCase();
+      const code = textField(req.body?.code).trim().toUpperCase();
       if (!code || code.length > 40) {
         res.status(400).json({ error: 'Informe o código do cupom.' });
         return;

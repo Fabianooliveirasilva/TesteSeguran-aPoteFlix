@@ -12,7 +12,7 @@ O `npm start` sobe o modo seguro: as quatro falhas de laboratório ficam desliga
 
 ## Aviso
 
-Este projeto contém vulnerabilidades **intencionais**, e só quando o exercício correspondente está ligado. Use somente em localhost, com os dados descartáveis do laboratório. Não exponha a porta para a rede, não use contas reais e não trate o checkout como pagamento. O botão **Restaurar dados** devolve o banco ao início e encerra a sessão.
+Este projeto contém vulnerabilidades **intencionais**, e só quando o exercício correspondente está ligado. Use somente em localhost, com os dados descartáveis do laboratório. Não exponha a porta para a rede (o servidor recusa `HOST` externo sem `--allow-lan`, e sempre recusa com um exercício ligado), não use contas reais e não trate o checkout como pagamento. O botão **Restaurar dados** devolve o banco ao início e encerra a sessão.
 
 ## Desafios
 
@@ -54,6 +54,8 @@ npm test
 | --- | --- | --- | --- |
 | Maria Costa | maria.costa@pote.local | pipoca | Free |
 | João Lima | joao.lima@pote.local | pipoca | Pote Família |
+
+Dez senhas erradas seguidas bloqueiam a conta por até 5 minutos naquela máquina. A sessão vale 7 dias.
 
 | Plano | Preço fictício |
 | --- | --- |

@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import { textField } from '../input.js';
 import { publicUser, requireAuth } from './auth.js';
 import { grantPlan, setFree } from './subscriptions.js';
 
@@ -45,7 +46,7 @@ export function createProfileRouter() {
 
     let name = '';
     if (hasName) {
-      name = String(body.name ?? '').trim();
+      name = textField(body.name).trim();
       if (name.length < 2 || name.length > 80 || /[\u0000-\u001F]/.test(name)) {
         res.status(400).json({ error: 'Informe um nome com 2 a 80 caracteres.' });
         return;
